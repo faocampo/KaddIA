@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+revision=21fd23b108e61ccfbc99f48a07a3168dbec8e052
+checksum=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
+cache="${KADDIA_PSTACK_CACHE:-${XDG_CACHE_HOME:-${TMPDIR:-/tmp}/kaddia-$(id -u)}/pstack}"
+case "${1:-}" in path|statechart) command="$1"; shift ;; *) echo "Uso: bash tools/pstack {path|statechart [...]}">&2; exit 2 ;; esac
+mkdir -p "$cache"
+cache="$(cd "$cache" && pwd -P)"
+src="$cache/plugins-$revision"
+if [[ ! -f "$src/pstack/skills/poteto-mode/SKILL.md" ]]; then
+  tmp="$(mktemp -d "$cache/source.XXXXXX")"
+  trap 'rm -rf -- "$tmp"' EXIT
+  git -C "$tmp" init -q
+  git -C "$tmp" fetch -q --depth 1 https://github.com/cursor/plugins.git "$revision"
+  [[ "$(git -C "$tmp" rev-parse FETCH_HEAD)" == "$revision" ]]
+  mkdir "$tmp/extracted"
+  git -C "$tmp" archive FETCH_HEAD pstack | tar -x -C "$tmp/extracted"
+  # Atomic publish; a concurrent invocation may have installed the same pin.
+  python3 -c 'import os,sys; os.rename(sys.argv[1],sys.argv[2])' "$tmp/extracted" "$src" 2>/dev/null || [[ -f "$src/pstack/skills/poteto-mode/SKILL.md" ]]
+  rm -rf -- "$tmp"
+  trap - EXIT
+fi
+if [[ "$command" == path ]]; then printf '%s\n' "$src/pstack"; exit; fi
+jar="$cache/tla2tools-1.7.4.jar"
+verify_jar() {
+  if command -v sha256sum >/dev/null; then
+    printf '%s  %s\n' "$checksum" "$1" | sha256sum -c - >/dev/null
+  else
+    printf '%s  %s\n' "$checksum" "$1" | shasum -a 256 -c - >/dev/null
+  fi
+}
+if [[ ! -f "$jar" ]]; then
+  tmp="$(mktemp "$cache/tlc.XXXXXX")"
+  trap 'rm -f -- "$tmp"' EXIT
+  curl --fail --silent --show-error --location --max-time 60 \
+    'https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar' -o "$tmp"
+  verify_jar "$tmp"
+  mv -f -- "$tmp" "$jar"
+  trap - EXIT
+fi
+verify_jar "$jar"
+TLA2TOOLS="$jar" exec "$src/pstack/skills/statechart/scripts/statechart" "$@"

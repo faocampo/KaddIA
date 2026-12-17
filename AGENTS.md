@@ -15,3 +15,7 @@ Usá `statechart` cuando la tarea cambie transiciones o persistencia (por ejempl
 ## Seguimiento en GitHub
 
 Al empezar, actualizá el issue a «en desarrollo» con la rama o el PR cuando exista. Agregá evidencia y lo pendiente al abrir el PR, verificar y entregar. Conservá un PR por issue y no lo cierres por un borrador ni por tests locales. Actualizá roadmap.md con cambios de alcance, orden o estado de hitos. No dupliques tareas existentes.
+
+## Auditoría visual
+
+Para cambios de interfaz o de movimiento, aplicá `$impeccable` con la [guía de auditoría móvil](docs/impeccable-mobile.md) antes de entregar el PR. Adjuntá evidencia de pantallas Flutter y separá las verificaciones de emulador y dispositivo. El detector web no valida iOS ni Android.

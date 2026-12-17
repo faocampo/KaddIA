@@ -4,9 +4,10 @@ import 'dart:math';
 
 import 'round.dart';
 import 'round_repository.dart';
+import 'shot.dart';
 
-/// One instance owns writes from this app process. Each start is serialized,
-/// including the existence check, so a rapid duplicate request is idempotent.
+/// One instance owns writes from this app process. Each write reads the latest
+/// snapshot; one atomic rename persists both sides of every transition.
 final class FileRoundRepository implements RoundRepository {
   FileRoundRepository(this._getDirectory);
 
@@ -23,11 +24,8 @@ final class FileRoundRepository implements RoundRepository {
     return _read(await _activeFile());
   }
 
-  @override
-  Future<Round> startRound(int holeCount) {
-    Round.validateHoleCount(holeCount);
-    final result = _pendingWrites.then((_) => _start(holeCount));
-    // An individual failure reaches its caller, not later queued operations.
+  Future<Round> _serialize(Future<Round> Function() operation) {
+    final result = _pendingWrites.then((_) => operation());
     _pendingWrites = result.then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {},
@@ -35,65 +33,189 @@ final class FileRoundRepository implements RoundRepository {
     return result;
   }
 
-  Future<Round> _start(int holeCount) async {
-    final target = await _activeFile();
-    final existing = await _read(target);
-    if (existing != null) return existing;
+  @override
+  Future<Round> startRound(int holeCount) {
+    Round.validateHoleCount(holeCount);
+    return _serialize(() async {
+      final target = await _activeFile();
+      final existing = await _read(target);
+      if (existing != null) return existing;
+      final round = Round(id: _newId(), holeCount: holeCount, currentHole: 1);
+      await _write(target, round);
+      return round;
+    });
+  }
 
+  Future<Round> _modify(String roundId, Round Function(Round) update) =>
+      _serialize(() async {
+        final target = await _activeFile();
+        final round = await _read(target);
+        if (round == null || round.id != roundId) {
+          throw const FormatException('La vuelta activa cambió.');
+        }
+        final next = update(round);
+        if (!identical(next, round)) await _write(target, next);
+        return next;
+      });
+
+  @override
+  Future<Round> beginShot(String roundId, Club club) =>
+      _modify(roundId, (round) {
+        if (round.pendingShot != null) return round;
+        return round.withShots(
+          round.shots,
+          PendingShot(id: _newId(), hole: round.currentHole, club: club),
+        );
+      });
+
+  @override
+  Future<Round> recordShotOrigin(
+    String roundId,
+    String shotId,
+    ShotPoint origin,
+  ) => _modify(roundId, (round) {
+    final pending = round.pendingShot;
+    if (pending == null || pending.id != shotId || pending.origin != null) {
+      return round;
+    }
+    return round.withShots(
+      round.shots,
+      PendingShot(
+        id: pending.id,
+        hole: pending.hole,
+        club: pending.club,
+        origin: origin,
+      ),
+    );
+  });
+
+  @override
+  Future<Round> completeShot(String roundId, String shotId, ShotPoint? end) =>
+      _modify(roundId, (round) {
+        if (round.shots.any((shot) => shot.id == shotId)) return round;
+        final pending = round.pendingShot;
+        if (pending == null || pending.id != shotId) {
+          throw const FormatException(
+            'No hay un golpe pendiente para guardar.',
+          );
+        }
+        return round.withShots([
+          ...round.shots,
+          Shot(
+            id: pending.id,
+            hole: pending.hole,
+            club: pending.club,
+            meters: end == null ? null : pending.origin?.metersTo(end),
+          ),
+        ], null);
+      });
+
+  String _newId() {
     final random = Random.secure();
-    final id = List.generate(
+    return List.generate(
       16,
       (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
-    final round = Round(id: id, holeCount: holeCount, currentHole: 1);
+  }
 
+  Future<void> _write(File target, Round round) async {
     await target.parent.create(recursive: true);
-    final temporary = File('${target.path}.$id.tmp');
+    final temporary = File('${target.path}.${_newId()}.tmp');
+    final pending = round.pendingShot;
     try {
       await temporary.writeAsString(
         jsonEncode({
-          'version': 1,
+          'version': 2,
           'id': round.id,
           'holeCount': round.holeCount,
           'currentHole': round.currentHole,
+          'shots': [
+            for (final shot in round.shots)
+              {
+                'id': shot.id,
+                'hole': shot.hole,
+                'club': shot.club.name,
+                'meters': shot.meters,
+              },
+          ],
+          'pendingShot': pending == null
+              ? null
+              : {
+                  'id': pending.id,
+                  'hole': pending.hole,
+                  'club': pending.club.name,
+                  if (pending.origin case final origin?)
+                    'origin': {
+                      'latitude': origin.latitude,
+                      'longitude': origin.longitude,
+                    },
+                },
         }),
         flush: true,
       );
-      // The app does not expose an active round until durable local write
-      // succeeds. A relaunch only reads the atomically replaced final file.
       await temporary.rename(target.path);
     } on FileSystemException {
       try {
         if (await temporary.exists()) await temporary.delete();
       } on FileSystemException {
-        // Preserve the original error; a temporary file is never used to load.
+        // Preserve the original error; temporary files are never read.
       }
       rethrow;
     }
-    return round;
   }
 
   Future<Round?> _read(File file) async {
     if (!await file.exists()) return null;
     final json = jsonDecode(await file.readAsString());
     if (json is! Map<String, dynamic> ||
-        json['version'] != 1 ||
-        json['id'] is! String ||
-        json['holeCount'] is! int ||
-        json['currentHole'] is! int) {
+        (json['version'] != 1 && json['version'] != 2)) {
       throw const FormatException('Formato de vuelta no reconocido.');
     }
-
     try {
+      final version = json['version'];
+      final pending = version == 2
+          ? json['pendingShot'] as Map<String, dynamic>?
+          : null;
+      final origin = pending?['origin'] as Map<String, dynamic>?;
       return Round(
         id: json['id'] as String,
         holeCount: json['holeCount'] as int,
         currentHole: json['currentHole'] as int,
+        shots: version == 1
+            ? const []
+            : [
+                for (final raw in json['shots'] as List<dynamic>)
+                  _decodeShot(raw as Map<String, dynamic>),
+              ],
+        pendingShot: pending == null
+            ? null
+            : PendingShot(
+                id: pending['id'] as String,
+                hole: pending['hole'] as int,
+                club: Club.values.byName(pending['club'] as String),
+                origin: origin == null
+                    ? null
+                    : ShotPoint(
+                        (origin['latitude'] as num).toDouble(),
+                        (origin['longitude'] as num).toDouble(),
+                      ),
+              ),
       );
     } on ArgumentError {
       throw const FormatException(
         'La vuelta guardada contiene datos inválidos.',
       );
+    } on TypeError {
+      throw const FormatException(
+        'La vuelta guardada contiene datos inválidos.',
+      );
     }
   }
+
+  Shot _decodeShot(Map<String, dynamic> raw) => Shot(
+    id: raw['id'] as String,
+    hole: raw['hole'] as int,
+    club: Club.values.byName(raw['club'] as String),
+    meters: (raw['meters'] as num?)?.toDouble(),
+  );
 }

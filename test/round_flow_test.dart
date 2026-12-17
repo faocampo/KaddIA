@@ -6,6 +6,7 @@ import 'package:kaddia/main.dart';
 import 'package:kaddia/src/round/file_round_repository.dart';
 import 'package:kaddia/src/round/round.dart';
 import 'package:kaddia/src/round/round_repository.dart';
+import 'package:kaddia/src/round/shot.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Keep actual file IO in a real async zone while widgets use fake time.
@@ -16,6 +17,7 @@ final class ObservedRepository implements RoundRepository {
   final Zone ioZone;
   Future<Round?>? read;
   Future<Round>? start;
+  Future<Round>? shotWrite;
 
   @override
   Future<Round?> loadActiveRound() {
@@ -30,6 +32,27 @@ final class ObservedRepository implements RoundRepository {
     start = future;
     return future;
   }
+
+  Future<Round> trackShot(Future<Round> Function() write) {
+    final future = ioZone.run(write);
+    shotWrite = future;
+    return future;
+  }
+
+  @override
+  Future<Round> beginShot(String roundId, Club club) =>
+      trackShot(() => inner.beginShot(roundId, club));
+
+  @override
+  Future<Round> recordShotOrigin(
+    String roundId,
+    String shotId,
+    ShotPoint origin,
+  ) => trackShot(() => inner.recordShotOrigin(roundId, shotId, origin));
+
+  @override
+  Future<Round> completeShot(String roundId, String shotId, ShotPoint? end) =>
+      trackShot(() => inner.completeShot(roundId, shotId, end));
 }
 
 void main() {
@@ -80,5 +103,31 @@ void main() {
     expect(find.text('Hoyo 1 de 18'), findsOneWidget);
     expect(find.text('Jugar 9 hoyos'), findsNothing);
     expect(find.text('Jugar 18 hoyos'), findsNothing);
+
+    await tester.tap(find.byType(DropdownButton<Club>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Driver').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ya pegué'));
+    final pending = await tester.runAsync(
+      () => reopenedStore.shotWrite!.timeout(ioTimeout),
+    );
+    await tester.pumpAndSettle();
+    expect(pending?.pendingShot?.club, Club.driver);
+    expect(find.text('Golpe pendiente · Driver'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final withPending = newStore();
+    await tester.pumpWidget(KaddiaApp(repository: withPending));
+    await tester.runAsync(() => withPending.read!.timeout(ioTimeout));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Llegué a la pelota'));
+    final saved = await tester.runAsync(
+      () => withPending.shotWrite!.timeout(ioTimeout),
+    );
+    await tester.pumpAndSettle();
+    expect(saved?.shots.single.id, pending?.pendingShot?.id);
+    expect(find.text('Golpes del hoyo: 1'), findsOneWidget);
+    expect(find.text('Sin distancia'), findsOneWidget);
   });
 }

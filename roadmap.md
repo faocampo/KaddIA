@@ -5,8 +5,8 @@ La prioridad es **una vuelta personal, barata y usable sin conexión**. Primero 
 ## 1. Primera vuelta offline · en desarrollo
 
 - [#1 Iniciar y recuperar](../../issues/1): 9/18 hoyos y estado local estable; [PR #4](../../pull/4) en borrador. Flutter tuvo análisis limpio y 8 pruebas aprobadas; validación física pendiente.
-- [#2 Registrar golpes](../../issues/2): elegir palo, marcar golpe y llegada; recuperar el pendiente y evitar duplicados aun después de reiniciar. Distancia estimada con dos posiciones válidas, no cero como sustituto de GPS ausente.
-- [#3 Cerrar hoyos y tarjeta](../../issues/3): putts, correcciones, score final e historial por palo. Criterio del hito: completar nueve hoyos en modo avión, cerrando la app a mitad sin perder ni duplicar datos. Cuentan por separado tests en cloud, APK generado y prueba en dispositivo.
+- [#2 Registrar golpes](../../issues/2) ([PR #13 en borrador](../../pull/13)): elegir palo, marcar golpe y llegada; recuperar el pendiente y evitar duplicados aun después de reiniciar. Distancia estimada con dos posiciones válidas, no cero como sustituto de GPS ausente.
+- [#3 Cerrar hoyos y tarjeta](../../issues/3) ([PR #14 en borrador](../../pull/14)): putts, correcciones, score final e historial por palo. Criterio del hito: completar nueve hoyos en modo avión, cerrando la app a mitad sin perder ni duplicar datos. En cloud pasaron 17 pruebas, incluida una vuelta de nueve hoyos sobre almacenamiento real. Faltan APK y prueba física.
 - Android/iOS con Flutter y persistencia local. Nada de cuentas, backend, mapas pagos, reloj, voz o swing en este hito.
 
 ## 2. Caddie en una cancha · [#6](../../issues/6)
@@ -15,11 +15,11 @@ Elegir hoyo manualmente, mapa 2D y distancia al green y, donde haya datos verifi
 
 ## 3. Reloj y voz · [#7](../../issues/7) · [#8](../../issues/8)
 
-Empezar con el reloj que ya use el jugador, watchOS o Wear OS, y adelantarlo si el teléfono interrumpe más que la falta de mapas. Registro manual: elegir palo, indicar listo, marcar golpe/llegada, contar putts, corregir y cerrar hoyo. Sin detección automática; una desconexión no debe duplicar registros. Después: mismas acciones por voz en reloj o celular, confirmaciones cortas, corrección y alternativa manual. Validar un hoyo entero sin pantalla, ruido de cancha y disponibilidad offline.
+Empezar con el reloj que ya use el jugador, watchOS o Wear OS, y adelantarlo si el teléfono interrumpe más que la falta de mapas. Registro manual: elegir palo, indicar listo, marcar golpe/llegada, contar putts, corregir y cerrar hoyo. Sin detección automática; una desconexión no debe duplicar registros. Después: priorizar el reconocimiento nativo de Android e iOS si resulta confiable en español y sin conexión; no agregar otro motor de entrada. Mismas acciones por voz en reloj o celular, confirmaciones cortas, corrección y alternativa manual. Validar un hoyo entero sin pantalla, ruido de cancha y disponibilidad offline.
 
 ## 4. Swing y entrenamiento · [#9](../../issues/9)
 
-Procesar clips cortos localmente primero. Captura guiada, fases, postura y ritmo; comparación antes/después sincronizada en la misma fase y desde el mismo ángulo. Si cambia la toma, mostrar videos lado a lado. La referencia profesional ilustra qué intentar, no impone un swing ideal. No prometer medidas de radar. IA avanzada optativa: enviar puntos o fotogramas sólo a pedido y validar calidad/costo. Si hace falta, backend liviano como intermediario (por ejemplo Workers); procesamiento de video en servidor sólo si se justifica. Mantener el motor de movimiento separado del juego y prepararlo para reutilización, sin construir una plataforma multideporte.
+Procesar clips cortos localmente primero. Captura guiada, fases, postura y ritmo; comparación antes/después sincronizada en la misma fase y desde el mismo ángulo. Si cambia la toma, mostrar videos lado a lado. La referencia profesional ilustra qué intentar, no impone un swing ideal. No prometer medidas de radar. Sin LLM para jugar, reconocer comandos ni comparar swings. Un LLM puede ayudar a desarrollar la app; un LLM o modelo multimodal en el producto queda reservado a coaching avanzado opcional. IA avanzada optativa: enviar puntos o fotogramas sólo a pedido y validar calidad/costo. Si hace falta, backend liviano como intermediario (por ejemplo Workers); procesamiento de video en servidor sólo si se justifica. Mantener el motor de movimiento separado del juego y prepararlo para reutilización, sin construir una plataforma multideporte.
 
 ## 5. Profesores · [#10](../../issues/10)
 

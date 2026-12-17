@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Only extract pinned Markdown and licensing material; never run remote code.
+revision=6df22262fda8ad18dafced5b4f5ab5c77c5250e3
+root="${KADDIA_IMPECCABLE_CACHE:-${TMPDIR:-/tmp}/kaddia-impeccable-$(id -u)}"
+umask 077
+mkdir -p "$root"
+root="$(cd "$root" && pwd -P)"
+dest="$root/$revision"
+prefix=.agents/skills/impeccable
+if [[ ! -f "$dest/REVISION" ]] || [[ "$(cat "$dest/REVISION")" != "$revision" ]]; then
+  tmp="$(mktemp -d "$root/setup.XXXXXX")"
+  trap 'rm -rf -- "$tmp"' EXIT
+  mkdir "$tmp/source" "$tmp/references" "$tmp/no-hooks"
+  git -C "$tmp/source" -c init.templateDir= init -q
+  git -C "$tmp/source" -c core.hooksPath="$tmp/no-hooks"     fetch -q --depth 1 --no-tags https://github.com/pbakaus/impeccable.git "$revision"
+  [[ "$(git -C "$tmp/source" rev-parse FETCH_HEAD)" == "$revision" ]]
+  git -C "$tmp/source" show "FETCH_HEAD:LICENSE" > "$tmp/references/LICENSE"
+  git -C "$tmp/source" show "FETCH_HEAD:NOTICE.md" > "$tmp/references/NOTICE.md"
+  for doc in audit.native.md ios.md android.md; do
+    git -C "$tmp/source" show "FETCH_HEAD:$prefix/reference/$doc" > "$tmp/references/$doc"
+  done
+  printf '%s\n' "$revision" > "$tmp/references/REVISION"
+  # Atomic directory publish; a parallel invocation may already have installed it.
+  python3 -c 'import os,sys; os.rename(sys.argv[1],sys.argv[2])' "$tmp/references" "$dest" 2>/dev/null ||
+    [[ -f "$dest/REVISION" && "$(cat "$dest/REVISION")" == "$revision" ]]
+fi
+for doc in audit.native.md ios.md android.md LICENSE NOTICE.md; do
+  [[ -s "$dest/$doc" ]] || { printf 'Referencia faltante: %s\n' "$doc" >&2; exit 1; }
+done
+printf '%s\n' "$dest"

@@ -29,6 +29,10 @@ Captura guiada solicitada por el profesor, bandeja de revisión, comparaciones, 
 
 Explorar compartir vueltas, buscar compañeros y armar salidas. Prioridad menor: enlaces a clubes primero y reservas directas sólo con integración confirmada. Posible plan gratis para jugar y pago para entrenar mejor, sujeto a validar interés, costos de análisis y mapas por separado. Dispersión por palo, plan de práctica y comparación de swings son hipótesis de valor; no hay precios ni suscripción comprometidos.
 
+## Diseño y auditoría visual · [#15](https://github.com/faocampo/KaddIA/issues/15)
+
+Dos ritmos: controles directos y legibles al sol en cancha; más expresión en la tarjeta final. Dirección «libreta de golf moderna»: verde profundo y crema, números grandes y líneas topográficas discretas. Prototipar hoyo en juego, confirmación de golpe y tarjeta con datos ficticios. Usar vibración breve y movimiento sólo si aclaran el estado; preservar la versión con animaciones reducidas. Validar lectura al sol y uso con una mano. Revisar pantallas Flutter reales con Impeccable, sin confundir pruebas web con aceptación nativa. Llevar el diseño en su propio PR, sin tocar persistencia ni reglas del juego.
+
 ## Cómo se mantiene
 
 GitHub es el seguimiento del desarrollo. Cada implementación tiene un issue con criterio de aceptación y un PR enlazado; los hitos futuros viven en el backlog. Actualizar estado y evidencia en el issue al comenzar, abrir el PR, probar y entregar. Mantener abierto lo no aceptado. Actualizar este roadmap en el mismo PR si cambió alcance, orden o estado de un hito. No convertir un borrador en «entregado» ni cerrar el issue sólo por tener pruebas locales.

@@ -31,7 +31,11 @@ Explorar compartir vueltas, buscar compañeros y armar salidas. Prioridad menor:
 
 ## Diseño y auditoría visual · [#15](https://github.com/faocampo/KaddIA/issues/15)
 
-Dos ritmos: controles directos y legibles al sol en cancha; más expresión en la tarjeta final. Dirección «libreta de golf moderna»: verde profundo y crema, números grandes y líneas topográficas discretas. Prototipar hoyo en juego, confirmación de golpe y tarjeta con datos ficticios. Usar vibración breve y movimiento sólo si aclaran el estado; preservar la versión con animaciones reducidas. Validar lectura al sol y uso con una mano. Revisar pantallas Flutter reales con Impeccable, sin confundir pruebas web con aceptación nativa. Llevar el diseño en su propio PR, sin tocar persistencia ni reglas del juego.
+Dos ritmos: controles directos y legibles al sol en cancha; más expresión en la tarjeta final. Dirección «Tierra y mar» aprobada: verde pino, azul petróleo, terracota, arena, dorado y crema; números grandes y líneas topográficas decorativas. Mockups de hoyo en juego, confirmación de golpe y tarjeta con datos ficticios aprobados; implementación Flutter en curso. Usar vibración breve y movimiento sólo si aclaran el estado; preservar la versión con animaciones reducidas. Validar lectura al sol y uso con una mano. Revisar pantallas Flutter reales con Impeccable, sin confundir pruebas web con aceptación nativa. Llevar el diseño en su propio PR, sin tocar persistencia ni reglas del juego.
+
+## Interacción móvil fluida · [#16](https://github.com/faocampo/KaddIA/issues/16) · ideas
+
+Después de validar la primera vuelta: explorar vibraciones diferenciadas para confirmación o error, deslizamiento lateral para consultar hoyos sin cambiar el actual, palos recientes a un toque con acceso a la bolsa completa, modo cancha opcional y atajos nativos para retomar la vuelta. Gestos con alternativa visible, jamás registrar/cerrar por un gesto involuntario, respetar batería y accesibilidad. Medir toques y tiempo del flujo antes de priorizar. No son compromisos del primer build.
 
 ## Cómo se mantiene
 

@@ -5,6 +5,7 @@ import 'src/location/shot_location.dart';
 import 'src/round/file_round_repository.dart';
 import 'src/round/round_repository.dart';
 import 'src/ui/round_screen.dart';
+import 'src/ui/kaddia_theme.dart';
 
 void main() {
   runApp(
@@ -29,12 +30,8 @@ class KaddiaApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'KaddIA',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1C513D)),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
-        ),
-      ),
+      debugShowCheckedModeBanner: false,
+      theme: kaddiaTheme(),
       home: RoundScreen(repository: repository, locateShot: locateShot),
     );
   }

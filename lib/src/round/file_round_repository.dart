@@ -61,6 +61,9 @@ final class FileRoundRepository implements RoundRepository {
   @override
   Future<Round> beginShot(String roundId, Club club) =>
       _modify(roundId, (round) {
+        if (round.finished) {
+          throw const FormatException('La vuelta ya está terminada.');
+        }
         if (round.pendingShot != null) return round;
         return round.withShots(
           round.shots,
@@ -110,6 +113,62 @@ final class FileRoundRepository implements RoundRepository {
         ], null);
       });
 
+  @override
+  Future<Round> setPutts(String roundId, int hole, int count) => _modify(
+    roundId,
+    (round) {
+      if (!round.isPlayableHole(hole) || count < 0 || count > Round.maxPutts) {
+        throw const FormatException('Cantidad de putts inválida.');
+      }
+      if (round.puttsFor(hole) == count) return round;
+      final counts = {...round.putts};
+      if (count == 0) {
+        counts.remove(hole);
+      } else {
+        counts[hole] = count;
+      }
+      return round.withScore(putts: counts);
+    },
+  );
+
+  @override
+  Future<Round> closeHole(String roundId, int hole) =>
+      _modify(roundId, (round) {
+        if (!round.isPlayableHole(hole)) {
+          throw const FormatException('Sólo podés cerrar el hoyo en juego.');
+        }
+        if (round.isHoleClosed(hole)) return round;
+        if (round.pendingShot != null || round.scoreFor(hole) == 0) {
+          throw const FormatException(
+            'Terminá de registrar el hoyo antes de cerrarlo.',
+          );
+        }
+        return hole == round.holeCount
+            ? round.withScore(finished: true)
+            : round.withScore(currentHole: hole + 1);
+      });
+
+  @override
+  Future<Round> correctShot(String roundId, String shotId, Club? club) =>
+      _modify(roundId, (round) {
+        final index = round.shots.indexWhere((shot) => shot.id == shotId);
+        if (index == -1) return round;
+        final current = round.shots[index];
+        if (current.club == club) return round;
+        final shots = [...round.shots];
+        if (club == null) {
+          shots.removeAt(index);
+        } else {
+          shots[index] = Shot(
+            id: current.id,
+            hole: current.hole,
+            club: club,
+            meters: current.meters,
+          );
+        }
+        return round.withShots(shots, round.pendingShot);
+      });
+
   String _newId() {
     final random = Random.secure();
     return List.generate(
@@ -125,7 +184,11 @@ final class FileRoundRepository implements RoundRepository {
     try {
       await temporary.writeAsString(
         jsonEncode({
-          'version': 2,
+          'version': 3,
+          'finished': round.finished,
+          'putts': round.putts.map(
+            (hole, count) => MapEntry(hole.toString(), count),
+          ),
           'id': round.id,
           'holeCount': round.holeCount,
           'currentHole': round.currentHole,
@@ -168,12 +231,12 @@ final class FileRoundRepository implements RoundRepository {
     if (!await file.exists()) return null;
     final json = jsonDecode(await file.readAsString());
     if (json is! Map<String, dynamic> ||
-        (json['version'] != 1 && json['version'] != 2)) {
+        (!const {1, 2, 3}.contains(json['version']))) {
       throw const FormatException('Formato de vuelta no reconocido.');
     }
     try {
       final version = json['version'];
-      final pending = version == 2
+      final pending = version != 1
           ? json['pendingShot'] as Map<String, dynamic>?
           : null;
       final origin = pending?['origin'] as Map<String, dynamic>?;
@@ -181,6 +244,12 @@ final class FileRoundRepository implements RoundRepository {
         id: json['id'] as String,
         holeCount: json['holeCount'] as int,
         currentHole: json['currentHole'] as int,
+        finished: version == 3 ? json['finished'] as bool : false,
+        putts: version == 3
+            ? (json['putts'] as Map<String, dynamic>).map(
+                (hole, count) => MapEntry(int.parse(hole), count as int),
+              )
+            : const {},
         shots: version == 1
             ? const []
             : [

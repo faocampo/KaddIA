@@ -19,4 +19,13 @@ abstract interface class RoundRepository {
 
   /// Commits a shot at most once, including after a process restart.
   Future<Round> completeShot(String roundId, String shotId, ShotPoint? end);
+
+  /// Sets an absolute separate count; replay never adds putts twice.
+  Future<Round> setPutts(String roundId, int hole, int count);
+
+  /// Closes the named hole at most once, advancing or finishing the card.
+  Future<Round> closeHole(String roundId, int hole);
+
+  /// Changes the recorded club or removes the shot without changing putts.
+  Future<Round> correctShot(String roundId, String shotId, Club? club);
 }

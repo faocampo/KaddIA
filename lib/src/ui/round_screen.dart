@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import '../location/shot_location.dart';
 import '../round/round.dart';
 import '../round/round_repository.dart';
 import '../round/shot.dart';
 import 'scorecard.dart';
+import 'kaddia_theme.dart';
+import 'landscape.dart';
+import 'round_visuals.dart';
 
 class RoundScreen extends StatefulWidget {
   const RoundScreen({
@@ -29,6 +33,7 @@ class _RoundScreenState extends State<RoundScreen> {
   bool _useGps = true;
   bool _showCard = false;
   int? _reviewHole;
+  String? _confirmedShotId;
 
   @override
   void initState() {
@@ -104,6 +109,21 @@ class _RoundScreenState extends State<RoundScreen> {
       final end = pending.origin == null ? null : await _locate();
       return repo.completeShot(round.id, pending.id, end);
     });
+    // A visual or haptic success is earned by persistence, not by the tap.
+    if (!mounted ||
+        _error ||
+        _round?.pendingShot != null ||
+        _round?.shots.any((shot) => shot.id == pending.id) != true) {
+      return;
+    }
+    setState(() => _confirmedShotId = pending.id);
+    try {
+      await HapticFeedback.lightImpact();
+    } on PlatformException {
+      // Feedback is optional; it must never change the saved result.
+    } on MissingPluginException {
+      // Some test hosts have no haptic implementation.
+    }
   }
 
   Future<void> _save(Future<Round> Function(RoundRepository) operation) async {
@@ -200,9 +220,20 @@ class _RoundScreenState extends State<RoundScreen> {
     final pending = active?.pendingShot;
     final currentShots = active?.shotsFor(active.currentHole).toList() ?? [];
     final reviewing = _reviewHole;
+    final latestShot = currentShots.lastOrNull;
+    final showConfirmation =
+        pending == null &&
+        _confirmedShotId != null &&
+        latestShot?.id == _confirmedShotId;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('KaddIA'),
+        title: Row(
+          children: [
+            const Icon(Icons.flag_outlined, color: KaddiaColors.pine),
+            const SizedBox(width: 6),
+            Text('KaddIA', style: editorial(context, 25)),
+          ],
+        ),
         leading: reviewing != null || (_showCard && active?.finished != true)
             ? IconButton(
                 tooltip: 'Volver',
@@ -217,7 +248,7 @@ class _RoundScreenState extends State<RoundScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 500),
             child: ListView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
               children: [
                 if (_busy)
                   const Row(
@@ -267,7 +298,7 @@ class _RoundScreenState extends State<RoundScreen> {
                       subtitle: Text(
                         shot.meters == null
                             ? 'Sin distancia'
-                            : '${shot.meters!.round()} m aprox.',
+                            : '${(shot.meters! / 0.9144).round()} yd aprox.',
                       ),
                       onTap: () => _changeClub(active, shot),
                       trailing: IconButton(
@@ -283,34 +314,47 @@ class _RoundScreenState extends State<RoundScreen> {
                     reviewHole: (hole) => setState(() => _reviewHole = hole),
                   )
                 else if (active != null) ...[
+                  Text(
+                    _restored ? 'Vuelta recuperada' : 'Vuelta iniciada',
+                    style: textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 6),
                   Semantics(
                     header: true,
                     child: Text(
-                      _restored ? 'Vuelta recuperada' : 'Vuelta iniciada',
-                      style: textTheme.headlineSmall,
+                      'Hoyo ${active.currentHole} de ${active.holeCount}',
+                      style: textTheme.titleLarge,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Hoyo ${active.currentHole} de ${active.holeCount}',
-                    style: textTheme.headlineLarge,
+                  const SizedBox(height: 6),
+                  HoleProgress(round: active),
+                  const SizedBox(height: 12),
+                  HoleHero(
+                    round: active,
+                    latest: showConfirmation ? latestShot : null,
+                    confirmed: showConfirmation,
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Guardada en este teléfono. No necesitás conexión.',
+                  Text(
+                    'Golpes del hoyo: ${currentShots.length}',
+                    style: textTheme.titleLarge,
                   ),
-                  const SizedBox(height: 20),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Usar GPS para medir'),
-                    subtitle: const Text(
-                      'El golpe se guarda igual sin ubicación.',
+                  if (latestShot != null && !showConfirmation)
+                    Text(
+                      'Último: ${latestShot.club.label} · ${latestShot.meters == null ? 'Sin distancia' : '${(latestShot.meters! / 0.9144).round()} yd aprox.'}',
+                      style: textTheme.bodyMedium,
                     ),
-                    value: _useGps,
-                    onChanged: (value) => setState(() => _useGps = value),
+                  PuttCounter(
+                    count: active.puttsFor(active.currentHole),
+                    onChanged: (count) =>
+                        _setPutts(active, active.currentHole, count),
                   ),
+                  const SizedBox(height: 12),
                   if (pending case final shot?) ...[
-                    Text('Golpe pendiente · ${shot.club.label}'),
+                    Text(
+                      'Golpe pendiente · ${shot.club.label}',
+                      style: textTheme.titleMedium,
+                    ),
                     const SizedBox(height: 8),
                     FilledButton(
                       onPressed: _arrive,
@@ -318,18 +362,44 @@ class _RoundScreenState extends State<RoundScreen> {
                     ),
                   ] else ...[
                     const SizedBox(height: 8),
-                    DropdownButton<Club>(
-                      isExpanded: true,
-                      hint: const Text('Elegí un palo'),
-                      value: _club,
-                      onChanged: (club) => setState(() => _club = club),
-                      items: [
-                        for (final club in Club.values)
-                          DropdownMenuItem(
-                            value: club,
-                            child: Text(club.label),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: KaddiaColors.pine),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        children: [
+                          ClubGlyph(
+                            woodLike:
+                                _club == Club.driver ||
+                                _club == Club.wood3 ||
+                                _club == Club.wood5,
                           ),
-                      ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: DropdownButton<Club>(
+                              isExpanded: true,
+                              hint: const Text('Elegí un palo'),
+                              value: _club,
+                              onChanged: (club) => setState(() {
+                                _club = club;
+                                _confirmedShotId = null;
+                              }),
+                              items: [
+                                for (final club in Club.values)
+                                  DropdownMenuItem(
+                                    value: club,
+                                    child: Text(club.label),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 12),
                     FilledButton(
@@ -337,25 +407,8 @@ class _RoundScreenState extends State<RoundScreen> {
                       child: const Text('Ya pegué'),
                     ),
                   ],
-                  const SizedBox(height: 20),
-                  Text('Golpes del hoyo: ${currentShots.length}'),
-                  if (currentShots.lastOrNull case final shot?)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(shot.club.label),
-                      trailing: Text(
-                        shot.meters == null
-                            ? 'Sin distancia'
-                            : '${shot.meters!.round()} m aprox.',
-                      ),
-                    ),
-                  PuttCounter(
-                    count: active.puttsFor(active.currentHole),
-                    onChanged: (count) =>
-                        _setPutts(active, active.currentHole, count),
-                  ),
-                  const SizedBox(height: 8),
-                  FilledButton(
+                  const SizedBox(height: 12),
+                  OutlinedButton(
                     onPressed:
                         pending == null &&
                             active.scoreFor(active.currentHole) > 0
@@ -371,6 +424,19 @@ class _RoundScreenState extends State<RoundScreen> {
                     onPressed: () => setState(() => _showCard = true),
                     child: const Text('Ver tarjeta'),
                   ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Guardada en este teléfono. No necesitás conexión.',
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Usar GPS para medir'),
+                    subtitle: const Text(
+                      'El golpe se guarda igual sin ubicación.',
+                    ),
+                    value: _useGps,
+                    onChanged: (value) => setState(() => _useGps = value),
+                  ),
                 ] else ...[
                   Semantics(
                     header: true,
@@ -379,7 +445,9 @@ class _RoundScreenState extends State<RoundScreen> {
                       style: textTheme.headlineMedium,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
+                  const GolfLandscape(height: 96),
+                  const SizedBox(height: 12),
                   const Text(
                     'Elegí cuántos hoyos vas a jugar. Funciona sin conexión.',
                   ),
